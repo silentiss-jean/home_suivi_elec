@@ -34,8 +34,8 @@ except Exception:
         # Variante historique possible
         from ..cost_tracking import createcostsensors as create_cost_sensors  # type: ignore
     except Exception:
-        # Fallback legacy
-        from ..costtracking import createcostsensors as create_cost_sensors  # type: ignore
+        # Fallback legacy - utiliser le bon nom de module
+        from ..cost_tracking import createcostsensors as create_cost_sensors  # type: ignore
 
 
 _LOGGER = logging.getLogger(__name__)
