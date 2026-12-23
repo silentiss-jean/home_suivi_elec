@@ -1,25 +1,5 @@
 {
   "name": "Home Suivi Élec",
-  "description": "Suivi de consommation électrique avec tarification dynamique (HP/HC, Tempo, EJP) et coûts en temps réel pour Home Assistant",
-  "version": "1.0.174",
-  "author": "silentiss-jean",
-  "category": "integration",
-  "manifest": "custom_components/home_suivi_elec/manifest.json",
-  "documentation": "https://github.com/silentiss-jean/home_suivi_elec",
-  "requirements": [],
-  "dependencies": [],
-  "homeassistant": ">=2024.1.0",
-  "codeowners": ["@silentiss-jean"],
-  "hacs": {
-    "name": "Home Suivi Élec",
-    "description": "Suivi de consommation électrique avec tarification dynamique (HP/HC, Tempo, EJP) et coûts en temps réel",
-    "version": "1.0.174",
-    "author": "silentiss-jean",
-    "category": "integration",
-    "manifest": "custom_components/home_suivi_elec/manifest.json",
-    "documentation": "https://github.com/silentiss-jean/home_suivi_elec",
-    "requirements": [],
-    "dependencies": [],
-    "homeassistant": ">=2024.1.0"
-  }
+  "render_readme": true,
+  "homeassistant": "2024.1.0"
 }
