@@ -390,7 +390,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
             _LOGGER.error("❌ Erreur enregistrement panel: %s", e)
 
-    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, register_panel_when_ready)
+    if hass.is_running:
+        # Reload de l'intégration: l'événement de démarrage ne refire jamais.
+        asyncio.create_task(register_panel_when_ready())
+    else:
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, register_panel_when_ready)
 
     # ========================================
 
@@ -1259,21 +1263,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         """Prépare les pools HSE AVANT que sensor.py ne les consomme."""
 
-        _LOGGER.info("[INIT] ⏳ Attente démarrage HA...")
+        if hass.is_running:
+            # Reload de l'intégration (HA déjà démarré): EVENT_HOMEASSISTANT_STARTED
+            # ne refire jamais, il faut préparer les pools immédiatement.
+            _LOGGER.info("[INIT] HA déjà démarré (reload), préparation pools HSE immédiate")
+        else:
+            _LOGGER.info("[INIT] ⏳ Attente démarrage HA...")
 
-        # Attendre que HA soit démarré
+            event = asyncio.Event()
 
-        event = asyncio.Event()
+            @callback
 
-        @callback
+            def on_started(event_data):
 
-        def on_started(event_data):
+                event.set()
 
-            event.set()
+            hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, on_started)
 
-        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, on_started)
-
-        await event.wait()
+            await event.wait()
 
         # Court délai pour que tous les états soient disponibles
 
