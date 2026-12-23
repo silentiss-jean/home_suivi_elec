@@ -833,6 +833,33 @@ class HomeElecUnifiedConfigAPIView(HomeAssistantView):
                     f"Périodes invalides: {invalid_periods}. Valeurs autorisées: {valid_periods}",
                 )
 
+            # Assiette interne: jamais la référence externe, et respecter
+            # include_in_summary=false de la sélection stockée si disponible.
+            internal_ids = [eid for eid in entity_ids if eid != external_id]
+            try:
+                mgr = await self._get_storage_manager()
+                selection = await mgr.get_capteurs_selection() if mgr else {}
+                excluded = {
+                    row.get("entity_id")
+                    for rows in (selection or {}).values()
+                    for row in (rows or [])
+                    if row.get("include_in_summary") is False
+                }
+                # usage_power/usage_energy peuvent différer de entity_id
+                excluded |= {
+                    row.get(key)
+                    for rows in (selection or {}).values()
+                    for row in (rows or [])
+                    if row.get("include_in_summary") is False
+                    for key in ("usage_power", "usage_energy")
+                    if row.get(key)
+                }
+                internal_ids = [eid for eid in internal_ids if eid not in excluded]
+            except Exception as e:
+                _LOGGER.debug("[CALCULATE-SUMMARY] filtre include_in_summary indisponible: %s", e)
+            if not internal_ids:
+                return self._error(400, "Aucune entité interne après filtrage (référence/include_in_summary)")
+
             from ..calculation_engine import CalculationEngine, PricingProfile
 
             engine = CalculationEngine(self.hass)
@@ -850,7 +877,7 @@ class HomeElecUnifiedConfigAPIView(HomeAssistantView):
                     group_key="internal",
                     period=period,
                     pricing_profile=profile,
-                    entity_ids=entity_ids,
+                    entity_ids=internal_ids,
                     force=force,
                 )
                 results["internal"][period] = internal

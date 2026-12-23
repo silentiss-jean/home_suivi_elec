@@ -728,6 +728,9 @@ class GetInstantPowerView(HomeAssistantView):
                 for c in (capteurs or []):
                     if not (c.get("enabled") and c.get("entity_id")):
                         continue
+                    # Assiette Summary: include_in_summary explicitement False = hors somme
+                    if c.get("include_in_summary") is False:
+                        continue
 
                     # Format normalisé: usage_power prioritaire
                     if c.get("usage_power"):
@@ -768,9 +771,18 @@ class GetInstantPowerView(HomeAssistantView):
             if use_external and ext_id and ext_id not in entity_ids:
                 entity_ids.append(ext_id)
 
-            power_states: Dict[str, Optional[float]] = {}
+            power_states: Dict[str, Any] = {}
+            meta: Dict[str, Any] = {}
+            now = dt_util.now()
             for entity_id in entity_ids:
                 state = self.hass.states.get(entity_id)
+                if state is not None and state.last_changed is not None:
+                    age = max(0.0, (now - state.last_changed).total_seconds())
+                    meta[entity_id] = {
+                        "age_seconds": round(age, 1),
+                        "last_changed": state.last_changed.isoformat(),
+                        "stale": age > 600,
+                    }
                 try:
                     if state is None or state.state in (None, "unknown", "unavailable"):
                         power_states[entity_id] = None
@@ -790,6 +802,8 @@ class GetInstantPowerView(HomeAssistantView):
                 except Exception:
                     power_states[entity_id] = None
 
+            # _meta: âge des valeurs (rétrocompatible, les valeurs restent numériques)
+            power_states["_meta"] = meta
             return self.json(power_states)
 
         except Exception as e:

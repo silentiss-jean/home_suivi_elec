@@ -48,13 +48,27 @@ export function updateSensorStats(sensorsData, selectedIds) {
   );
 }
 
-export function updateInstantPower(internalPower, externalData, userData) {
+export function updateInstantPower(internalPower, externalData, userData, staleCount = 0) {
   const use_external = !!pick(userData, ["use_external", "useExternal"], false);
 
   setText(
     document.getElementById("instantaneInterne"),
     internalPower > 0 ? internalPower.toFixed(1) + " W" : "- W"
   );
+
+  // Note discrète: capteurs périmés exclus de la somme directe
+  const interneEl = document.getElementById("instantaneInterne");
+  if (interneEl?.parentElement) {
+    let note = document.getElementById("staleSensorsNote");
+    if (!note) {
+      note = document.createElement("span");
+      note.id = "staleSensorsNote";
+      interneEl.parentElement.appendChild(note);
+    }
+    note.textContent = staleCount > 0
+      ? ` (${staleCount} capteur${staleCount > 1 ? "s" : ""} périmé${staleCount > 1 ? "s" : ""} exclu${staleCount > 1 ? "s" : ""}, >10 min sans mise à jour)`
+      : "";
+  }
 
   if (use_external && externalData) {
     setText(document.getElementById("externeCompact"), externalData.puissance);

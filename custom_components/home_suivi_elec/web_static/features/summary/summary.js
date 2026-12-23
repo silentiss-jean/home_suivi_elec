@@ -9,7 +9,7 @@ import { loadAllSummaryData, getCostsOverview } from "./summary.api.js";
 import {
   extractSelectedIds,
   extractSelectedPowerIds,
-  calculateInternalPower,
+  calculateInternalPowerDetailed,
   calculateExternalConsumption,
   selectTopLiveConsumers,
 } from "./summary.state.js";
@@ -139,7 +139,7 @@ export async function loadSummary(force = false) {
 
     updateSensorStats(data.sensors, selectedIds);
 
-    const internalPower = calculateInternalPower(
+    const { total: internalPower, staleCount } = calculateInternalPowerDetailed(
       selectedPowerIds,
       data.instant,
       externalId
@@ -149,7 +149,7 @@ export async function loadSummary(force = false) {
       data.instant,
       data.sensors
     );
-    updateInstantPower(internalPower, externalData, data.options);
+    updateInstantPower(internalPower, externalData, data.options, staleCount);
     updateContractInfo(data.options);
 
     // 🔍 Top consommateurs live
@@ -195,7 +195,7 @@ export async function loadSummary(force = false) {
 
     console.log("[summary] 💰 Appel backend calculate_summary...");
     const metricsResult = await calculateMetrics(
-      selectedIds,
+      selectedIds.filter((eid) => eid !== externalId),
       periods,
       pricingConfig,
       externalId,

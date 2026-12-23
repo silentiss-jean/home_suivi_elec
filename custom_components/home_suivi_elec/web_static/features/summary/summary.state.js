@@ -22,9 +22,10 @@ export function normalizeToKwh(value, unit = 'kWh') {
  */
 export function extractSelectedIds(selectionData) {
     const selectedIds = [];
-    
+
     Object.values(selectionData || {}).forEach(lst => {
         (lst || []).forEach(row => {
+            if (row?.include_in_summary === false) return;
             if (row?.enabled && row?.entity_id && !selectedIds.includes(row.entity_id)) {
                 selectedIds.push(row.entity_id);
             }
@@ -47,6 +48,7 @@ export function extractSelectedPowerIds(selectionData) {
     Object.values(selectionData || {}).forEach((lst) => {
         (lst || []).forEach((row) => {
             if (!row?.enabled) return;
+            if (row?.include_in_summary === false) return;
 
             const sourceType = String(row?.source_type || "").toLowerCase();
             const eid =
@@ -109,19 +111,37 @@ export function getKwhForEntity(periodKey, entityId, consumptionMap) {
  * @param {string} externalId - ID du capteur externe à exclure
  * @returns {number} Puissance totale en W
  */
-export function calculateInternalPower(selectedIds, instantMap, externalId = null) {
+export const STALE_POWER_SECONDS = 600;
+
+export function isStalePower(instantMap, eid) {
+    const age = instantMap?._meta?.[eid]?.age_seconds;
+    return typeof age === 'number' && age > STALE_POWER_SECONDS;
+}
+
+export function calculateInternalPowerDetailed(selectedIds, instantMap, externalId = null) {
     let total = 0;
-    
+    let staleCount = 0;
+
     selectedIds.forEach(eid => {
         if (externalId && eid === externalId) return;
-        
+
         const value = instantMap?.[eid];
         if (typeof value === 'number' && isFinite(value)) {
+            // Valeur périmée (>10 min sans mise à jour, ex. Tuya figé):
+            // exclue de la somme, sinon elle dépasse la référence compteur.
+            if (isStalePower(instantMap, eid)) {
+                staleCount += 1;
+                return;
+            }
             total += Math.max(0, value);
         }
     });
-    
-    return total;
+
+    return { total, staleCount };
+}
+
+export function calculateInternalPower(selectedIds, instantMap, externalId = null) {
+    return calculateInternalPowerDetailed(selectedIds, instantMap, externalId).total;
 }
 
 /**
@@ -181,6 +201,16 @@ export function calculateExternalConsumption(userData, instantMap, sensorsData) 
     
     // Récupérer la puissance instantanée
     const value = instantMap?.[externalId];
+
+    if (isStalePower(instantMap, externalId)) {
+        return {
+            consommation: 0,
+            puissance: '- W',
+            indispo: true,
+            nom,
+            integration
+        };
+    }
     
     if (typeof value === 'number' && isFinite(value)) {
         return {
@@ -267,6 +297,7 @@ export function selectTopLiveConsumers(instantMap, sensorsData) {
     // Filtre Summary: include_in_summary === true
     if (!capteur.include_in_summary) continue;
 
+    if (isStalePower(instantMap, eid)) continue;
     const p = Number(rawPower);
     if (!Number.isFinite(p)) continue;
 
