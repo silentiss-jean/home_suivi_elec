@@ -124,6 +124,7 @@ class CalculationEngine:
         period: str,
         pricing_profile: PricingProfile,
         entity_ids: List[str],
+        force: bool = False,
     ) -> Dict:
         """
         Calcule les métriques agrégées pour un groupe de capteurs
@@ -162,7 +163,7 @@ class CalculationEngine:
 
             cache = get_cache_manager()
 
-            cached_result = cache.get(entity_ids, period, pricing_config)
+            cached_result = None if force else cache.get(entity_ids, period, pricing_config)
             if cached_result is not None:
                 # S'assurer que les flags sont bien présents
                 cached_result.setdefault("from_cache", True)
@@ -231,15 +232,24 @@ class CalculationEngine:
             "cached_age": 0.0,
         }
 
-        # ✨ Mise en cache via CacheManager
-        try:
-            from .cache_manager import get_cache_manager
+        # ✨ Mise en cache via CacheManager, sauf résultat vide/nul alors que
+        # des entités étaient demandées : un mapping vide (capteurs cycles
+        # absents) ne doit pas figer des zéros jusqu'à expiration du TTL.
+        mapped = sum(1 for eid in entity_ids if period in sensor_mapping.get(eid, {}))
+        if entity_ids and (mapped == 0 or total_kwh == 0):
+            _LOGGER.debug(
+                "[CALC-ENGINE] Résultat nul non mis en cache (%s/%s, %d/%d sources mappées)",
+                group_key, period, mapped, len(entity_ids),
+            )
+        else:
+            try:
+                from .cache_manager import get_cache_manager
 
-            cache = get_cache_manager()
-            cache.set(entity_ids, period, pricing_config, result)
-            _LOGGER.debug("[CALC-ENGINE] ✅ Résultat mis en cache")
-        except Exception as e:
-            _LOGGER.warning("[CALC-ENGINE] Impossible de cacher: %s", e)
+                cache = get_cache_manager()
+                cache.set(entity_ids, period, pricing_config, result)
+                _LOGGER.debug("[CALC-ENGINE] ✅ Résultat mis en cache")
+            except Exception as e:
+                _LOGGER.warning("[CALC-ENGINE] Impossible de cacher: %s", e)
 
         _LOGGER.info(
             "[CALC-ENGINE] ✅ %s/%s: %.3f kWh → %.2f€ TTC",

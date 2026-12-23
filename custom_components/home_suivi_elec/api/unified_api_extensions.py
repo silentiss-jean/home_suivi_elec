@@ -816,6 +816,7 @@ class HomeElecUnifiedConfigAPIView(HomeAssistantView):
             periods = (data or {}).get("periods", ["daily", "monthly"])
             pricing_config = (data or {}).get("pricing_config", {})
             external_id = (data or {}).get("external_id")
+            force = bool((data or {}).get("force") or (data or {}).get("no_cache"))
 
             if not isinstance(entity_ids, list) or len(entity_ids) == 0:
                 return self._error(400, "'entity_ids' requis (liste non vide)")
@@ -850,6 +851,7 @@ class HomeElecUnifiedConfigAPIView(HomeAssistantView):
                     period=period,
                     pricing_profile=profile,
                     entity_ids=entity_ids,
+                    force=force,
                 )
                 results["internal"][period] = internal
 
@@ -859,6 +861,7 @@ class HomeElecUnifiedConfigAPIView(HomeAssistantView):
                         period=period,
                         pricing_profile=profile,
                         entity_ids=[external_id],
+                        force=force,
                     )
                     results["external"][period] = external
 

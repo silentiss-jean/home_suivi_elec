@@ -32,7 +32,7 @@ const loader = new LoadingManager();
 /**
  * Appelle le backend pour calculer les métriques
  */
-async function calculateMetrics(entityIds, periods, pricingConfig, externalId = null) {
+async function calculateMetrics(entityIds, periods, pricingConfig, externalId = null, force = false) {
   const result = await httpClient.post(
     "/api/home_suivi_elec/config/calculate_summary",
     {
@@ -40,6 +40,7 @@ async function calculateMetrics(entityIds, periods, pricingConfig, externalId = 
       periods,
       pricing_config: pricingConfig,
       external_id: externalId,
+      force,
     }
   );
 
@@ -92,7 +93,7 @@ function renderMetricsTable(tableId, metricsData, tableType = "internal") {
 /**
  * Charge et affiche le résumé complet
  */
-export async function loadSummary() {
+export async function loadSummary(force = false) {
   const homeTab = document.getElementById("home");
   if (!homeTab || !homeTab.classList.contains("active")) {
     console.log("[summary] Onglet home non actif, chargement annulé");
@@ -197,7 +198,8 @@ export async function loadSummary() {
       selectedIds,
       periods,
       pricingConfig,
-      externalId
+      externalId,
+      force
     );
 
     loader.updateProgress(80, "Rendu des tableaux...");
@@ -314,8 +316,8 @@ export function initSummaryEvents() {
   const refreshBtn = document.getElementById("refreshHome");
   if (refreshBtn && !refreshBtn.hasAttribute("data-bound")) {
     refreshBtn.addEventListener("click", async () => {
-      console.log("[summary] 🔄 Actualisation manuelle...");
-      await loadSummary();
+      console.log("[summary] 🔄 Actualisation manuelle (recalcul forcé)...");
+      await loadSummary(true);
     });
     refreshBtn.setAttribute("data-bound", "true");
   }
