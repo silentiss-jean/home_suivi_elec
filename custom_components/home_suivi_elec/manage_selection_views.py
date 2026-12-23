@@ -112,6 +112,48 @@ def _build_hse_energy_sensor_id(source_entity_id: str, cycle: str) -> str:
     else:
         return f"sensor.hse_{base_name}_energy_{cycle}"
 
+def _resolve_hse_cycle_values(hass, entity_ids, cycles):
+    """Valeurs kWh par source/cycle, résolues par attributs source_entity/cycle.
+
+    Les entity_id réels des capteurs cycles varient selon l'historique du
+    registre (sensor.hse_<base>_energy_<cycle> ou sensor.hse_energy_<base>_<cycle>) :
+    on fait foi aux attributs posés par energy_tracking, avec repli sur les
+    deux noms possibles puis sur l'ancien nom reconstruit.
+    """
+    wanted = set(entity_ids)
+    result = {eid: {cycle: None for cycle in cycles} for eid in entity_ids}
+    for state in hass.states.async_all("sensor"):
+        if not state.entity_id.startswith("sensor.hse_"):
+            continue
+        attrs = state.attributes or {}
+        source, cycle = attrs.get("source_entity"), attrs.get("cycle")
+        if source not in wanted or cycle not in cycles:
+            continue
+        if state.state in (None, "unknown", "unavailable"):
+            continue
+        try:
+            result[source][cycle] = float(state.state)
+        except (TypeError, ValueError):
+            pass
+    for eid in entity_ids:
+        base = eid.replace("sensor.", "", 1)
+        for cycle in cycles:
+            if result[eid][cycle] is not None:
+                continue
+            for candidate in (
+                f"sensor.hse_{base}_energy_{cycle}",
+                f"sensor.hse_energy_{base}_{cycle}",
+                _build_hse_energy_sensor_id(eid, cycle),
+            ):
+                state = hass.states.get(candidate)
+                if state and state.state not in (None, "unknown", "unavailable"):
+                    try:
+                        result[eid][cycle] = float(state.state)
+                        break
+                    except (TypeError, ValueError):
+                        pass
+    return result
+
 def _normalize_selection_entry(
     row: Dict[str, Any],
     cap: Dict[str, Any] | None,
@@ -632,38 +674,16 @@ class GetConsumptionsView(HomeAssistantView):
             cycles = ["hourly", "daily", "weekly", "monthly", "yearly"]
             result: Dict[str, Dict[str, Optional[float]]] = {}
 
-            # Sensors HSE
-            for integration, capteurs in (selections or {}).items():
-                for c in (capteurs or []):
-                    if not (c.get("enabled") and c.get("entity_id")):
-                        continue
-                    capteur_id = c["entity_id"]
-                    result.setdefault(capteur_id, {})
-
-                    for cycle in cycles:
-                        hse_sensor_id = _build_hse_energy_sensor_id(capteur_id, cycle)
-                        st = self.hass.states.get(hse_sensor_id)
-                        value: Optional[float] = None
-                        if st and st.state not in (None, "unknown", "unavailable"):
-                            try:
-                                value = float(st.state)
-                            except Exception:
-                                value = None
-                        result[capteur_id][cycle] = value
-
-            # Capteur externe (référence)
-            if use_external and external_id:
-                result.setdefault(external_id, {})
-                for cycle in cycles:
-                    hse_sensor_id = _build_hse_energy_sensor_id(external_id, cycle)
-                    st = self.hass.states.get(hse_sensor_id)
-                    value: Optional[float] = None
-                    if st and st.state not in (None, "unknown", "unavailable"):
-                        try:
-                            value = float(st.state)
-                        except Exception:
-                            value = None
-                    result[external_id][cycle] = value
+            # Sensors HSE (résolus par attributs source_entity/cycle)
+            entity_ids = [
+                c["entity_id"]
+                for capteurs in (selections or {}).values()
+                for c in (capteurs or [])
+                if c.get("enabled") and c.get("entity_id")
+            ]
+            if use_external and external_id and external_id not in entity_ids:
+                entity_ids.append(external_id)
+            result = _resolve_hse_cycle_values(self.hass, entity_ids, cycles)
 
             return self.json(result)
 
@@ -817,19 +837,8 @@ class SensorMappingView(HomeAssistantView):
             if use_external and ext_id and ext_id not in entity_ids:
                 entity_ids.append(ext_id)
 
-            # Pour chaque capteur, récupérer les valeurs des sensors HSE energy
-            for entity_id in entity_ids:
-                mapping[entity_id] = {}
-                for cycle in cycles:
-                    hse_sensor_id = _build_hse_energy_sensor_id(entity_id, cycle)
-                    state = self.hass.states.get(hse_sensor_id)
-                    value: Optional[float] = None
-                    if state and state.state not in (None, "unknown", "unavailable"):
-                        try:
-                            value = float(state.state)
-                        except Exception:
-                            value = None
-                    mapping[entity_id][cycle] = value
+            # Valeurs des sensors HSE energy, résolues par attributs
+            mapping = _resolve_hse_cycle_values(self.hass, entity_ids, cycles)
 
             _LOGGER.info(f"[SENSOR_MAPPING] ✅ Mapping extrait: {len(mapping)} capteurs")
             return self.json({

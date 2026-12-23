@@ -157,15 +157,20 @@ def build_hse_sensor_id(base_name: str, cycle: str, source_entity_id: str) -> st
         source_entity_id: ID capteur source pour détecter le type
 
     Returns:
-        sensor.hse_{base_name}_{cycle} pour today_energy sources
-        sensor.hse_energy_{base_name}_{cycle} pour autres sources energy
+        sensor.hse_{base_name}_energy_{cycle} : nom réel des capteurs cycles
+        créés par energy_tracking (slug du nom "HSE <base> Energy <cycle>").
+        La résolution par attributs source_entity/cycle reste la voie fiable,
+        ce nom ne sert que de repli.
     """
     if cycle not in HSE_CYCLES:
         raise ValueError(f"Cycle invalide: {cycle}. Cycles supportés: {HSE_CYCLES}")
 
-    if "today_energy" in source_entity_id:
-        return f"sensor.hse_{base_name}_{cycle}"
-    return f"sensor.hse_energy_{base_name}_{cycle}"
+    base = base_name
+    for suffix in ("_today_energy", "_energy"):
+        if base.endswith(suffix):
+            base = base[: -len(suffix)]
+            break
+    return f"sensor.hse_{base}_energy_{cycle}"
 
 
 def extract_cycle_from_hse_id(entity_id: str) -> str:
